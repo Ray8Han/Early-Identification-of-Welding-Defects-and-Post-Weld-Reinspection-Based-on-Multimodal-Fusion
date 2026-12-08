@@ -4,3 +4,5 @@ __pycache__/
 data/
 artifacts/
 *.egg-info/
+/intel_robotic_welding_dataset/
+/intel_robotic_welding_dataset.zip
