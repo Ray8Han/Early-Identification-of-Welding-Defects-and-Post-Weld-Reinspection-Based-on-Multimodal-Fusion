@@ -1,0 +1,7 @@
+numpy
+scipy
+soundfile
+torch
+scikit-learn
+joblib
+matplotlib
