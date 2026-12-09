@@ -351,10 +351,34 @@ A1 是所有模型的数据入口，A2 是使用这份清单的第一个实验�
 
 ### 11.1 路径和配置从哪里来
 
+项目根目录的 [config.json](config.json) 保存开发环境路径。组员修改 `data_root` 为自己机器上**直接包含 manifest.csv** 的目录，`artifact_root` 为产物目录，可填写绝对路径或相对配置文件所在目录的路径。Windows 路径建议使用 `/` 分隔。
+
+当前本机下载目录为 `C:/Users/we/Desktop/intel_robotic_welding_dataset`，其内还有一层同名文件夹，配置因此使用内层目录。开发环境路径配置与实验目录的 `runs/<run_id>/config.json` 分别承担本机路径和实验复现的职责；F 在实验快照中记录实际采用的路径与参数。
+
+调用入口统一先读取配置，再将解析后的路径传给现有函数。以下示例从项目根目录运行，生成内存清单；写出产物时将同一 `artifact_root` 下的划分目录传给 `save_manifest`。
+
+```python
+import json
+from pathlib import Path
+from welding.data import build_manifest
+
+config_path = Path("config.json").resolve()
+paths = json.loads(config_path.read_text(encoding="utf-8"))
+data_root = Path(paths["data_root"]).expanduser()
+artifact_root = Path(paths["artifact_root"]).expanduser()
+if not data_root.is_absolute():
+    data_root = config_path.parent / data_root
+if not artifact_root.is_absolute():
+    artifact_root = config_path.parent / artifact_root
+data_root = data_root.resolve()
+artifact_root = artifact_root.resolve()
+manifest = build_manifest(data_root)
+```
+
 | 参数 | 类型及来源 | 交给模块时的含义 |
 |---|---|---|
-| `data_root` | 由运行者指定，入口解析为绝对 `Path` | 直接含官方 `manifest.csv` 的目录。本机示例为 `C:\Users\we\Desktop\intel_robotic_welding_dataset\intel_robotic_welding_dataset`。计算节点填写其挂载路径 |
-| `artifact_root` | 绝对 `Path`，默认项目根目录下的 `artifacts/`，可指向共享盘 | 保存清单、缓存与实验产物。项目根按仓库位置确定；工作目录可以不同 |
+| `data_root` | 根目录 `config.json` 提供，入口解析为绝对 `Path` | 直接含官方 `manifest.csv` 的目录。计算节点填写其挂载路径 |
+| `artifact_root` | 根目录 `config.json` 提供，入口解析为绝对 `Path` | 保存清单、缓存与实验产物。相对路径以配置文件所在目录为基准 |
 | `cfg` | 入口传入 `dict`，各岗位按键读取 | 公共键为 `split_id, run_id, split_seed, t_early_s, max_fpr, sensor, audio, vision`。后三项为子字典，分别含 `channels/segment_s/points_per_segment`、`n_mels/window_ms/hop_ms/frames_per_segment`、`fps/weights/preprocess_version`。F 将 B/C/D 核验后的具体值写进快照，所有时刻使用同一 `t_early_s` |
 | `cache` | 传给 D、E、F 的绝对目录 `Path` | 指向下表同一份已确定版本的视觉缓存。D 负责共用缓存格式与编码函数，E 调用它处理照片。F 在运行前协调 D/E 预生成；训练和评估期间按键只读，缺项列出来源 ID 交回 D/E |
 | `output_dir` | 调用方传入目标目录 `Path` | 调用 `save_manifest` 时指向划分目录，调用 `train_v2` 时指向 V2 模型目录，调用 `render_case` 时指向案例目录 |
