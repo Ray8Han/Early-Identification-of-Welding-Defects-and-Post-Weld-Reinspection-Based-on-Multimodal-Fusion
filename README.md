@@ -404,3 +404,33 @@ manifest = build_manifest(data_root)
 在单次运行、单个划分内，F 的分支表主键为 `(model_version,weld_id,observation,modality)`，融合预测主键为 `(model_version,weld_id,observation)`。两表都提供 `score,available,cutoff_s`。分数为浮点，可用状态为布尔；不可用时分数为空。照片分支使用 `modality=photo, observation=post_weld`。A 用 weld_id 从冻结清单关联 y_binary、session_id、project_split，并校验每条预测只匹配一条样本。阈值表按 `(model_version,observation)` 关联，含 `rule,threshold`；rule 取 `threshold/all_normal/unavailable`。仅 threshold 规则使用数值阈值。A 输出的 decisions 增加 cohort_id、标签、实际阈值规则及 decision；E 先选同一 cohort_id 再配对 full 与 post_weld。
 
 **一次交接验收**：A 发给 B–F 一个 split_id 和 weld_id；各人换成本机 data_root 后，从同一清单找到该焊缝。D/E 写入的缓存由 F 重读，视频时间和照片路径顺序逐项对应。F 给 A 一个 run_id，A 据此读取验证分数、冻结阈值、读取测试分数并生成判定。E 仅凭 run_id、cohort_id 与 weld_id 找到同一条焊缝的判定和案例输入。任一步需要组员手工猜目录、重做划分或重命名文件，就记录为交接未通过。
+
+## 12. C 岗声音建模交接
+
+```powershell
+python -m pip install -r requirements-audio.txt
+python -m unittest discover -s tests -v
+python -m welding.audio_experiment --data-root "C:/0-Room4Brycen/dataset/intel_robotic_welding_dataset" --output artifacts/audio_c_final --cutoff 1 --seed 42 --workers 8
+```
+
+`welding.audio` 直接使用 `record` 中的绝对 `audio_path` 和文件时间轴上的 `audio_start_s`、`audio_end_s`。声音按 FLAC 的实际采样率解码并混合为单声道。前缀从起弧开始，先切波形，再计算频谱。默认 25 ms Hann 窗、10 ms 帧移、64 个 Mel 频带，无居中补齐。音频缺失、时间未对齐、请求时刻未覆盖时返回空波形。少于一个完整分析窗时 MFCC 为空，少于 32 个完整频谱帧时默认没有 token。独立实验在 `audio_alignment.csv` 记录不可用原因。
+
+- **V1** 对 20 个 MFCC 分别计算跨帧均值和标准差，拼接为 40 维焊缝特征。训练集拟合标准化和逻辑回归，early 和 full 各自训练。F 可读取 `branch_scores.csv` 的 `modality=audio` 行，或从 `audio_models.joblib` 按 `early/full` 加载模型，将 `audio_features(wave, sr)[None]` 传入 `predict_proba`，取 `classes_ == 1` 对应的列。空特征对应 `available=False`。
+- **V2** 调用 `audio_segments(wave, sr, cfg)`，按 W 个完整频谱帧分段，时间为相对起弧的分析窗结束秒数。批处理得到 `(values, end_times_s, valid_mask)` 后交给 `AudioEncoder`。CNN 输出 `[B,N,128]`，补齐处为零，时间和布尔掩码原样返回。CNN 参数由 F 在联合训练中更新。
+- **真实样本** `burnthrough_weld_5_10-16-22_Butt_Joint/10-16-22-0080-02` 的试验音频起点为 4.75 s。1 s 输入为 16,000 采样点，MFCC 为 `[40]`，频谱为 `[3,1,64,32]`，结束时刻约 0.335、0.655、0.975 s，编码结果为 `[1,3,128]`。固定时间字段并替换后续波形后，早期特征逐元素一致。真实样本的 CNN 反传产生了非零梯度。
+
+独立实验使用 `DIRECTORY` 分组，并按缺陷类别划分训练、验证、测试会话。给定团队的 `--split-manifest` 后，直接读取其 `weld_id` 和 `project_split`，有 `audio_start_s`、`audio_end_s` 列时也使用其时间字段。当前试跑基于 CSV 电流活动和 FLAC 的局部能量上升估计起弧，以电流活动时长估计音频结束。具体做法是在电信号起点前 3 s 到后 1 s 范围内，搜索 50 ms RMS 窗的显著能量跃迁。跨设备时钟未独立标定，且离线对齐可能查看截止点后的观测。试跑结论适用于固定离线边界，实时结果需要经 B 的起弧规则复验。
+
+`metrics.csv` 包含单分支 AP、阈值、TP、FN、FP、TN。各阶段各模型的阈值只在验证集选择，目标正常误报率上限为 10%。`config.json` 中的 `paired_test` 在两路均有效的同一测试焊缝上计算 AP 和判定计数。`cases.csv` 索引四种分歧的代表案例及其 log-Mel、电流、电压对照图。测试案例使用焊缝级标签，可观察频谱与波形的差异，缺陷发生时刻未经标注。
+
+本次分组得到 2,826 条训练、577 条验证、637 条测试焊缝，分别来自 165、35、36 个互斥会话。4,040 个 FLAC 文件头均为 16 kHz。90 条的声音起弧跃迁低于本实验阈值，7 条缺可用电信号参考，另有 5 条的声音未覆盖估计的完整过程。1 s 声音覆盖率为 97.6%（3,943/4,040），完整过程为 97.5%（3,938/4,040）。
+
+| 双路均有效的测试阶段 | 焊缝数 | 声音 AP | 电信号 AP |
+| --- | ---: | ---: | ---: |
+| 起弧后 1 s | 613 | 0.847 | 0.931 |
+| 完整过程 | 613 | 0.863 | 0.940 |
+
+在 1 s 测试点，495 条异常焊缝中，声音单独检出 73 条，电信号单独检出 129 条。118 条正常焊缝中，声音单独误报 16 条，电信号单独误报 7 条。声音总体 AP 较低，分歧仍为多模态融合提供了可检验的样本。
+
+- **烧穿 `10-16-22-0080-02`**（`case_1.png`）。声音异常分数 0.992，电信号分数 0.340。早期频谱可见多次短促的宽带能量增强。电流与电压在 1 s 内各约十个采样点，电信号基线也只使用这些点的统计量。
+- **飞溅 `09-23-22-0022-09`**（`case_3.png`）。声音分数 0.194，电信号分数 1.000。早期电流先接近零、再上升，电压随后下降。该样本由电信号基线检出。
