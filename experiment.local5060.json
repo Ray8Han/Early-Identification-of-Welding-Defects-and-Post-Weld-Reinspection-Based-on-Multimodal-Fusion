@@ -1,0 +1,43 @@
+{
+  "data_root": "C:/Users/we/Desktop/intel_robotic_welding_dataset/intel_robotic_welding_dataset",
+  "artifact_root": "C:/Ray_Code/Intel/artifacts",
+  "split_id": "local5060_v1",
+  "run_id": "local5060_v1",
+  "cache_version": "local5060_v1",
+  "split_seed": 42,
+  "t_early_s": 1.0,
+  "max_fpr": 0.1,
+  "sensor": {
+    "channels": [
+      "Primary Weld Current",
+      "Secondary Weld Voltage"
+    ],
+    "segment_s": 0.4,
+    "points_per_segment": 4
+  },
+  "audio": {
+    "n_mels": 64,
+    "window_ms": 25,
+    "hop_ms": 10,
+    "frames_per_segment": 32
+  },
+  "vision": {
+    "fps": 4.0,
+    "weights": "ResNet18_Weights.IMAGENET1K_V1",
+    "preprocess_version": "torchvision-imagenet1k-v1-rgb",
+    "cache_workers": 6
+  },
+  "v1": {
+    "n_estimators": 200
+  },
+  "training": {
+    "device": "cuda:0",
+    "epochs": 30,
+    "batch_size": 2,
+    "num_workers": 0,
+    "lr": 0.0003,
+    "grad_clip": 1.0,
+    "bf16": true,
+    "input_cache_dir": "C:/Ray_Code/Intel/artifacts/input-cache/local5060_v1"
+  }
+}

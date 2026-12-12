@@ -1,0 +1,9 @@
+numpy
+pandas
+scipy
+scikit-learn
+joblib
+torch>=2.0
+pyarrow
+pytest
+Pillow

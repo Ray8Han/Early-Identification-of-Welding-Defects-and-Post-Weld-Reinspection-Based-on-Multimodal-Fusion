@@ -6,3 +6,8 @@ artifacts/
 *.egg-info/
 /intel_robotic_welding_dataset/
 /intel_robotic_welding_dataset.zip
+
+# Local document generation and Office temporary files
+/.ppt-work/
+/.qa-work/
+~$*

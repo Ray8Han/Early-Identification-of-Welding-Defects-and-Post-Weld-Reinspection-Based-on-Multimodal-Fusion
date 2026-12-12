@@ -135,7 +135,7 @@ flowchart TB
 
 ### 5.1 GitHub 文件归属与依赖方向
 
-以下模块已在 `welding/` 中创建。每个公共函数和模型的 `forward` 都附有中文职责说明，函数体用 `NotImplementedError` 标记待实现的位置。认领岗位后可直接在对应文件中开发；第 5.4 节的示例用于各模块实现后的联调。
+以下模块已在 `welding/` 中创建。已交付的模块保留对应公共接口，待实现的函数以 `NotImplementedError` 标记。F 的 V1、V2 及运行入口已实现，实验配置、运行命令和验证范围见 [F 交接文档](docs/F-handoff.md)。第 5.4 节给出跨模块调用顺序。
 
 ```text
 welding/
